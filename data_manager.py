@@ -172,6 +172,39 @@ def read_sheet_cells(z, sheet_rel, shared_strings):
             rows[r_idx][col_num] = val
     return rows
 
+def is_management_role(adm) -> bool:
+    """Руководство администрации: от Заместителя Куратора включительно и выше."""
+    if not adm:
+        return False
+    if adm.get("is_permanent_fallback"):
+        return True
+    role = str(adm.get("role", "")).lower()
+    mgmt_keywords = (
+        "главный",
+        "заместитель га",
+        "заместитель главного",
+        "зга",
+        "озга",
+        "куратор",
+        "зам. кур",
+        "зам кур",
+        "зам.кур",
+        "заместитель кур",
+        "спец. адм",
+        "специальный адм",
+        "руководитель",
+    )
+    if any(w in role for w in mgmt_keywords):
+        return True
+    try:
+        lvl = float(str(adm.get("lvl", "0")).replace(",", "."))
+        if lvl >= 5:
+            return True
+    except Exception:
+        pass
+    return False
+
+
 # --- Data Manager Class ---
 class StaffDataManager:
     def __init__(self):
@@ -419,7 +452,10 @@ class StaffDataManager:
 
     def get_all_admins_sorted(self):
         """Возвращает список всех администраторов, отсортированных по уровню и баллам."""
-        items = list(self.admins_by_nick.values())
+        items = [
+            {**a, "is_management": is_management_role(a)}
+            for a in self.admins_by_nick.values()
+        ]
         items.sort(
             key=lambda a: (
                 -self._parse_float(a.get("lvl"), 0),
@@ -429,18 +465,39 @@ class StaffDataManager:
         )
         return items
 
-    def get_summary_stats(self):
-        """Сводная аналитика по составу администрации для Mini App."""
+    def get_summary_stats(self, include_management_details: bool = True):
+        """Сводная аналитика по составу администрации для Mini App.
+
+        Для рядовых администраторов (ниже Зам. Куратора) возвращаются ТОЛЬКО
+        общее количество администрации и Топ-5 по баллам (без чужой статистики).
+        """
         all_admins = self.get_all_admins_sorted()
+        top_points = sorted(
+            all_admins,
+            key=lambda a: -self._parse_float(a.get("points"), -1),
+        )[:5]
+
+        if not include_management_details:
+            return {
+                "total": len(all_admins),
+                "top_points": [
+                    {
+                        "nick": a.get("nick", "Неизвестно"),
+                        "points": a.get("points", "0"),
+                        "points_num": self._parse_float(a.get("points"), 0),
+                    }
+                    for a in top_points
+                ],
+                "last_update_str": self.last_update_str,
+            }
+
         seniors = 0
         with_reprimands = 0
         at_risk = []
         inactive_count = 0
 
         for a in all_admins:
-            lvl_num = self._parse_float(a.get("lvl"), 0)
-            role_low = str(a.get("role", "")).lower()
-            if lvl_num >= 4 or any(w in role_low for w in ("главный", "заместитель", "куратор")):
+            if is_management_role(a):
                 seniors += 1
 
             o_cur, _ = self._parse_ratio(a.get("oral_rep"))
@@ -462,11 +519,6 @@ class StaffDataManager:
             inact = str(a.get("inactive", "-")).strip()
             if inact not in ("", "-", "0", "Нет", "нет"):
                 inactive_count += 1
-
-        top_points = sorted(
-            all_admins,
-            key=lambda a: -self._parse_float(a.get("points"), -1),
-        )[:5]
 
         return {
             "total": len(all_admins),

@@ -742,7 +742,7 @@
 
       <div class="filter-row" id="filterRow" style="flex-wrap: wrap;">
         <button class="chip active" data-filter="all">Все</button>
-        <button class="chip" data-filter="senior">4+ LVL</button>
+        <button class="chip" data-filter="senior">Руководство</button>
         <button class="chip" data-filter="risk">С выговорами</button>
         <button class="chip" data-filter="top">По баллам</button>
       </div>
@@ -1029,7 +1029,7 @@
             if (!hay.includes(q)) return false;
           }
           if (state.filter === 'senior') {
-            return parseNum(a.lvl) >= 4 || /главный|заместитель|куратор/i.test(a.role || '');
+            return Boolean(a.is_management);
           }
           if (state.filter === 'risk') {
             const [o] = parseRatio(a.oral_rep, 2);
@@ -1057,7 +1057,7 @@
         }
 
         box.innerHTML = list.map(a => {
-          const isSen = parseNum(a.lvl) >= 4;
+          const isSen = Boolean(a.is_management);
           const [sCur, sMax] = parseRatio(a.strict_rep, 3);
           const [wCur, wMax] = parseRatio(a.warn_rep, 2);
           let dot = '';
@@ -1095,8 +1095,9 @@
 
         const topHtml = sum.top_points.map((x, idx) => {
           const pct = Math.max(6, Math.round(((x.points_num || 0) / maxPts) * 100));
+          const clickAttr = state.isSenior ? `data-nick="${esc(x.nick)}"` : 'style="cursor:default;"';
           return `
-            <div class="rank-row" data-nick="${esc(x.nick)}">
+            <div class="rank-row" ${clickAttr}>
               <div class="rank-top">
                 <span><b style="color:var(--text-3);font-family:var(--font-mono);margin-right:6px;">#${idx + 1}</b><b>${esc(x.nick)}</b></span>
                 <span style="font-family:var(--font-mono);font-weight:700;color:var(--aqua);">${esc(x.points)}</span>
@@ -1106,8 +1107,28 @@
           `;
         }).join('') || '<div style="color:var(--text-3);">Нет данных</div>';
 
-        const riskHtml = sum.at_risk.length
-          ? sum.at_risk.map(r => `
+        const view = document.getElementById('viewSummary');
+
+        if (!state.isSenior) {
+          view.innerHTML = `
+            <div class="stat-tiles" style="grid-template-columns: 1fr;">
+              <div class="stat-tile">
+                <div class="kpi-label">Всего в составе администрации</div>
+                <div class="stat-tile-num aqua">${sum.total}</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-label"><span>Топ-5 по баллам</span><span>Лидеры</span></div>
+              ${topHtml}
+            </div>
+          `;
+          return;
+        }
+
+        const atRisk = sum.at_risk || [];
+        const riskHtml = atRisk.length
+          ? atRisk.map(r => `
               <div class="risk-row" data-nick="${esc(r.nick)}">
                 <div>
                   <div style="font-weight:700;font-size:13px;">${esc(r.nick)}</div>
@@ -1118,7 +1139,6 @@
             `).join('')
           : '<div style="color:var(--text-3);font-size:13px;">Критичных нарушений (2/3+ выговоров) нет.</div>';
 
-        const view = document.getElementById('viewSummary');
         view.innerHTML = `
           <div class="stat-tiles">
             <div class="stat-tile">
@@ -1126,7 +1146,7 @@
               <div class="stat-tile-num">${sum.total}</div>
             </div>
             <div class="stat-tile">
-              <div class="kpi-label">Руководство (4+)</div>
+              <div class="kpi-label">Руководство</div>
               <div class="stat-tile-num aqua">${sum.seniors}</div>
             </div>
             <div class="stat-tile">
@@ -1135,7 +1155,7 @@
             </div>
             <div class="stat-tile">
               <div class="kpi-label">В зоне риска</div>
-              <div class="stat-tile-num danger">${sum.at_risk.length}</div>
+              <div class="stat-tile-num danger">${atRisk.length}</div>
             </div>
           </div>
 
@@ -1145,7 +1165,7 @@
               ${topHtml}
             </div>
             <div class="card">
-              <div class="section-label"><span>Требуют внимания</span><span>${sum.at_risk.length}</span></div>
+              <div class="section-label"><span>Требуют внимания</span><span>${atRisk.length}</span></div>
               <div class="stack" style="gap:8px;">${riskHtml}</div>
             </div>
           </div>
@@ -1160,6 +1180,7 @@
       }
 
       function openSheet(adm) {
+        if (!state.isSenior) return;
         haptic('light');
         document.getElementById('sheetContent').innerHTML = buildDossierHTML(adm, false);
         document.getElementById('detailSheet').classList.add('open');
@@ -1170,7 +1191,7 @@
       }
 
       function switchTab(tab) {
-        if ((tab === 'staff' || tab === 'summary') && !state.isSenior) return;
+        if (tab === 'staff' && !state.isSenior) return;
         haptic('light');
         state.activeTab = tab;
         document.getElementById('viewProfile').classList.toggle('hidden', tab !== 'profile');
@@ -1187,19 +1208,28 @@
           const me = await apiFetch('/api/me');
           state.profile = me.profile;
           state.isSenior = Boolean(me.is_senior);
+          state.summary = me.summary || null;
           document.getElementById('lastUpdateLabel').textContent = `Обновлено: ${me.last_update_str}`;
+
+          // Навигация доступна всем, но вкладка «Состав» — только руководству (от Зам. Куратора)
+          document.getElementById('bottomNav').classList.remove('hidden');
+          document.getElementById('desktopNav').classList.remove('hidden');
+          document.querySelectorAll('.nav-btn[data-tab="staff"]').forEach(b => {
+            b.classList.toggle('hidden', !state.isSenior);
+          });
 
           if (state.isSenior) {
             const staffData = await apiFetch('/api/staff');
             state.admins = staffData.admins || [];
-            state.summary = staffData.summary || null;
-            document.getElementById('bottomNav').classList.remove('hidden');
-            document.getElementById('desktopNav').classList.remove('hidden');
+            state.summary = staffData.summary || state.summary;
             renderStaff();
-            renderSummary();
+          } else {
+            state.admins = [];
+            if (state.activeTab === 'staff') state.activeTab = 'profile';
           }
 
           renderProfile();
+          renderSummary();
           document.getElementById('viewLoading').classList.add('hidden');
           document.getElementById('viewError').classList.add('hidden');
           switchTab(state.activeTab);

@@ -9,7 +9,7 @@ import time
 from urllib.parse import parse_qsl
 from aiohttp import web
 
-from data_manager import staff_mgr, load_config
+from data_manager import staff_mgr, load_config, is_management_role
 
 logger = logging.getLogger("AQUA_WEBAPP")
 WEBAPP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp")
@@ -48,21 +48,12 @@ def verify_telegram_init_data(init_data: str, bot_token: str, max_age_sec: int =
 
 
 def _is_senior(user_id: int, adm: dict | None, cfg: dict) -> bool:
+    """Руководство: от Заместителя Куратора включительно + permanent_access_ids / admin_ids."""
     perm_ids = set(cfg.get("permanent_access_ids", [1399524277]))
     admin_ids = set(cfg.get("admin_ids", [1399524277, 5594041416])) | perm_ids
     if user_id in admin_ids:
         return True
-    if not adm:
-        return False
-    if adm.get("is_permanent_fallback"):
-        return True
-    role = str(adm.get("role", "")).lower()
-    if any(w in role for w in ("главный", "заместитель главного", "куратор")):
-        return True
-    try:
-        return float(adm.get("lvl", "0")) >= 4
-    except Exception:
-        return False
+    return is_management_role(adm)
 
 
 def _authenticate_request(request: web.Request):
@@ -120,6 +111,7 @@ async def handle_api_me(request: web.Request) -> web.Response:
         "ok": True,
         "profile": adm,
         "is_senior": senior,
+        "summary": staff_mgr.get_summary_stats(include_management_details=senior),
         "last_update_str": staff_mgr.last_update_str,
         "total_admins": len(staff_mgr.admins_by_nick),
     })
@@ -130,10 +122,13 @@ async def handle_api_staff(request: web.Request) -> web.Response:
     if err:
         return web.json_response({"ok": False, "error": err}, status=403)
     if not senior:
-        return web.json_response({"ok": False, "error": "Раздел доступен только руководству."}, status=403)
+        return web.json_response(
+            {"ok": False, "error": "Доступ к составу открыт только руководству (от Зам. Куратора)."},
+            status=403,
+        )
 
     admins = staff_mgr.get_all_admins_sorted()
-    summary = staff_mgr.get_summary_stats()
+    summary = staff_mgr.get_summary_stats(include_management_details=True)
     return web.json_response({
         "ok": True,
         "admins": admins,
