@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AQUA — Панель Администрации</title>
-  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -797,15 +797,38 @@
 
   <script>
     (() => {
-      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-      if (tg) {
-        tg.ready();
-        tg.expand();
+      function getTg() {
+        return (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+      }
+
+      function getInitData() {
+        const tg = getTg();
+        if (tg && tg.initData) return tg.initData;
+        try {
+          const hash = window.location.hash ? window.location.hash.slice(1) : '';
+          const hp = new URLSearchParams(hash);
+          const fromHash = hp.get('tgWebAppData');
+          if (fromHash) return fromHash;
+        } catch (_) {}
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const fromSearch = sp.get('tgWebAppData');
+          if (fromSearch) return fromSearch;
+        } catch (_) {}
+        return '';
+      }
+
+      function initTelegramChrome() {
+        const tg = getTg();
+        if (!tg) return;
+        try { tg.ready(); } catch (_) {}
+        try { tg.expand(); } catch (_) {}
         try {
           tg.setHeaderColor('#0b0d11');
           tg.setBackgroundColor('#0b0d11');
         } catch (_) {}
       }
+      initTelegramChrome();
 
       const state = {
         profile: null,
@@ -822,6 +845,7 @@
       }[m]));
 
       function haptic(type = 'light') {
+        const tg = getTg();
         try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(type); } catch (_) {}
       }
 
@@ -851,14 +875,24 @@
       }
 
       function apiUrl(path) {
+        const cleanPath = String(path || '').replace(/^\/+/, '');
+        const baseDir = window.location.pathname.endsWith('/')
+          ? window.location.pathname
+          : window.location.pathname.replace(/\/[^/]*$/, '/');
+        const url = new URL(cleanPath, window.location.origin + baseDir);
         const qs = new URLSearchParams(window.location.search);
         const preview = qs.get('preview');
-        return preview ? `${path}?preview=${encodeURIComponent(preview)}` : path;
+        if (preview) url.searchParams.set('preview', preview);
+        return url.toString();
       }
 
       async function apiFetch(path, method = 'GET') {
         const headers = {};
-        if (tg && tg.initData) headers['X-Telegram-Init-Data'] = tg.initData;
+        const initData = getInitData();
+        if (initData) {
+          headers['X-Telegram-Init-Data'] = initData;
+          headers['Authorization'] = `tma ${initData}`;
+        }
         const resp = await fetch(apiUrl(path), { method, headers });
         const data = await resp.json().catch(() => ({ ok: false, error: `HTTP ${resp.status}` }));
         if (!resp.ok || !data.ok) throw new Error(data.error || `Ошибка ${resp.status}`);

@@ -73,6 +73,12 @@ def _authenticate_request(request: web.Request):
     cfg = load_config()
     bot_token = cfg.get("bot_token", "")
     init_data = request.headers.get("X-Telegram-Init-Data", "").strip()
+    if not init_data:
+        auth_hdr = request.headers.get("Authorization", "").strip()
+        if auth_hdr.lower().startswith("tma "):
+            init_data = auth_hdr[4:].strip()
+    if not init_data:
+        init_data = request.query.get("initData", "").strip()
 
     if init_data:
         tg_user = verify_telegram_init_data(init_data, bot_token)
@@ -101,7 +107,9 @@ async def handle_index(request: web.Request) -> web.StreamResponse:
     index_path = os.path.join(WEBAPP_DIR, "index.html")
     if not os.path.isfile(index_path):
         return web.Response(text="Mini App index.html not found", status=404)
-    return web.FileResponse(index_path)
+    resp = web.FileResponse(index_path)
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 async def handle_api_me(request: web.Request) -> web.Response:
@@ -169,6 +177,7 @@ def create_webapp() -> web.Application:
     app.router.add_get("/api/me", handle_api_me)
     app.router.add_get("/api/staff", handle_api_staff)
     app.router.add_post("/api/refresh", handle_api_refresh)
+    app.router.add_get("/api/refresh", handle_api_refresh)
     if os.path.isdir(WEBAPP_DIR):
         app.router.add_static("/assets", WEBAPP_DIR)
     return app
