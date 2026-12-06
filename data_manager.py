@@ -16,6 +16,19 @@ MSK_TZ = timezone(timedelta(hours=3))
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
 DB_PATH = os.path.join(os.path.dirname(__file__), "staff.db")
 
+# Постоянный доступ руководства (сохраняется даже если строка отсутствует или изменена в таблице)
+PERMANENT_MANAGEMENT_PROFILES = {
+    1399524277: ("Toshiro_Forester", "Основной Заместитель ГА"),
+    5111765486: ("Andrey_Kawai", "Главный Администратор"),
+    1968951400: ("Kamil_Lewandowski", "Заместитель ГА"),
+    5594041416: ("Den_Celov", "Куратор Администрации"),
+    1848954090: ("Martin_Gruenberg", "Куратор Организаций"),
+    1509034060: ("Roma_Frimov", "Куратор Агентов Поддержки"),
+    6359824268: ("Step_Makfa", "Заместитель Кур. Агентов Поддержки"),
+    5640748279: ("Sofiya_Moreno", "Заместитель Кур. Администрации"),
+    1643221417: ("Aleksei_Islamov", "Заместитель Кур. организаций"),
+}
+
 def load_config():
     cfg = {}
     if os.path.exists(CONFIG_PATH):
@@ -38,9 +51,9 @@ def load_config():
     if env_port and str(env_port).isdigit():
         cfg["webapp_port"] = int(env_port)
 
-    # Перманентный доступ для владельца (сохраняется даже если строка отсутствует в таблице)
+    # Перманентный доступ для владельца и руководства (сохраняется даже без строки в таблице)
     perm_ids = set(cfg.get("permanent_access_ids", []))
-    perm_ids.add(1399524277)
+    perm_ids.update(PERMANENT_MANAGEMENT_PROFILES.keys())
     env_perm = os.environ.get("PERMANENT_ACCESS_IDS", "")
     for part in env_perm.split(","):
         if part.strip().isdigit():
@@ -253,6 +266,18 @@ class StaffDataManager:
                 
             rows = read_sheet_cells(z, main_sheet_rel, shared_strings)
             
+            # Автоматически определяем столбцы Telegram и TG ID по заголовкам (защита от сдвига колонок)
+            tg_user_col = 46
+            tg_id_col = 47
+            for hdr_idx in (1, 2, 3):
+                hdr_row = rows.get(hdr_idx, {})
+                for col_i, h_val in hdr_row.items():
+                    h_low = str(h_val or "").strip().lower()
+                    if h_low == "telegram":
+                        tg_user_col = col_i
+                    elif h_low in ("tg id", "telegram id", "tg_id"):
+                        tg_id_col = col_i
+
             new_by_nick = {}
             new_by_tg_id = {}
             new_by_username = {}
@@ -301,11 +326,11 @@ class StaffDataManager:
                 last_prom = excel_date_to_str(r.get(15))
                 appointed = excel_date_to_str(r.get(16))
                 
-                # Telegram metadata (Col 45 - TG Username, Col 46 - TG ID)
-                val_45 = r.get(45)
-                tg_username = str(val_45).strip().lstrip('@') if val_45 is not None else ""
-                val_46 = r.get(46)
-                raw_tg_id = str(val_46).strip() if val_46 is not None else ""
+                # Telegram metadata (динамически найденные столбцы Telegram и TG ID)
+                val_tg_user = r.get(tg_user_col)
+                tg_username = str(val_tg_user).strip().lstrip('@') if val_tg_user is not None else ""
+                val_tg_id = r.get(tg_id_col)
+                raw_tg_id = str(val_tg_id).strip() if val_tg_id is not None else ""
                 clean_tg_id = ""
                 if raw_tg_id and raw_tg_id != '-':
                     try:
@@ -398,14 +423,18 @@ class StaffDataManager:
             return None
 
         if uid_int in perm_ids:
-            # Пробуем дополнительно найти по известному нику Toshiro_Forester, если он есть в таблице
-            if uid_int == 1399524277 and "toshiro_forester" in self.admins_by_nick:
-                return self.admins_by_nick["toshiro_forester"]
+            # Если для ID известен ник руководства, пробуем найти актуальную строку в таблице
+            known_nick, known_role = PERMANENT_MANAGEMENT_PROFILES.get(
+                uid_int,
+                (first_name or f"Admin_{uid_int}", "Постоянный доступ (Руководство)"),
+            )
+            if known_nick.lower() in self.admins_by_nick:
+                return self.admins_by_nick[known_nick.lower()]
 
             return {
-                "nick": "Toshiro_Forester" if uid_int == 1399524277 else (first_name or f"Owner_{uid_int}"),
+                "nick": known_nick,
                 "lvl": "∞",
-                "role": "Постоянный доступ (Руководство)",
+                "role": known_role,
                 "inactive": "-",
                 "no_norm": "-",
                 "norm_days": "-",
@@ -419,7 +448,7 @@ class StaffDataManager:
                 "last_prom": "-",
                 "appointed": "-",
                 "days_on_post": None,
-                "tg_username": (telegram_username or "velikok").lstrip("@"),
+                "tg_username": (telegram_username or "-").lstrip("@"),
                 "tg_id": str(uid_int),
                 "is_permanent_fallback": True,
             }
