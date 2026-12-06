@@ -31,7 +31,22 @@ def load_config():
     env_proxy = os.environ.get("GOOGLE_PROXY_URL")
     if env_proxy:
         cfg["google_proxy_url"] = env_proxy.strip()
-        
+    env_webapp = os.environ.get("WEBAPP_URL")
+    if env_webapp:
+        cfg["webapp_url"] = env_webapp.strip()
+    env_port = os.environ.get("PORT") or os.environ.get("WEBAPP_PORT")
+    if env_port and str(env_port).isdigit():
+        cfg["webapp_port"] = int(env_port)
+
+    # Перманентный доступ для владельца (сохраняется даже если строка отсутствует в таблице)
+    perm_ids = set(cfg.get("permanent_access_ids", []))
+    perm_ids.add(1399524277)
+    env_perm = os.environ.get("PERMANENT_ACCESS_IDS", "")
+    for part in env_perm.split(","):
+        if part.strip().isdigit():
+            perm_ids.add(int(part.strip()))
+    cfg["permanent_access_ids"] = sorted(perm_ids)
+
     return cfg
 
 # --- SQLite Database for persistent Telegram ID <-> Nickname bindings ---
@@ -221,8 +236,24 @@ class StaffDataManager:
                     s = str(val).strip()
                     return s if s else default
 
+                def _normalize_lvl(raw_val):
+                    s = str(raw_val).replace('.0', '').strip()
+                    if not s or s == '-':
+                        return '-'
+                    try:
+                        num = float(s.replace(',', '.'))
+                        # Google Sheets auto-converts "2.5" -> date 02.05.2026 (Excel serial ~46144)
+                        if 30000 <= num <= 60000:
+                            dt = datetime(1899, 12, 30) + timedelta(days=int(num))
+                            if 1 <= dt.day <= 9 and 1 <= dt.month <= 9:
+                                return f"{dt.day}.{dt.month}"
+                            return "-"
+                    except Exception:
+                        pass
+                    return s
+
                 clean_nick = str(nick).strip()
-                lvl = _cstr(2).replace('.0', '').strip()
+                lvl = _normalize_lvl(_cstr(2))
                 role = _cstr(3)
                 inactive = _cstr(5).replace('.0', '').strip()
                 no_norm = _cstr(6).replace('.0', '').strip()
@@ -315,6 +346,147 @@ class StaffDataManager:
             return self.admins_by_nick[linked_nick.lower()]
             
         return None
+
+    def resolve_user_profile(self, telegram_id, telegram_username=None, first_name=None):
+        """
+        Возвращает профиль администратора.
+        Для ID из permanent_access_ids доступ гарантирован всегда (даже при отсутствии в таблице).
+        Для остальных — строго по таблице администрации.
+        """
+        adm = self.find_admin_for_telegram_user(telegram_id, telegram_username)
+        if adm:
+            return adm
+
+        cfg = load_config()
+        perm_ids = set(cfg.get("permanent_access_ids", [1399524277]))
+        try:
+            uid_int = int(telegram_id)
+        except Exception:
+            return None
+
+        if uid_int in perm_ids:
+            # Пробуем дополнительно найти по известному нику Toshiro_Forester, если он есть в таблице
+            if uid_int == 1399524277 and "toshiro_forester" in self.admins_by_nick:
+                return self.admins_by_nick["toshiro_forester"]
+
+            return {
+                "nick": "Toshiro_Forester" if uid_int == 1399524277 else (first_name or f"Owner_{uid_int}"),
+                "lvl": "∞",
+                "role": "Постоянный доступ (Руководство)",
+                "inactive": "-",
+                "no_norm": "-",
+                "norm_days": "-",
+                "oral_rep": "0 из 2",
+                "warn_rep": "0 из 2",
+                "strict_rep": "0 из 3",
+                "tokens": "-",
+                "points": "-",
+                "immune_warn": "-",
+                "immune_rep": "-",
+                "last_prom": "-",
+                "appointed": "-",
+                "days_on_post": None,
+                "tg_username": (telegram_username or "velikok").lstrip("@"),
+                "tg_id": str(uid_int),
+                "is_permanent_fallback": True,
+            }
+
+        return None
+
+    @staticmethod
+    def _parse_float(val, default=0.0):
+        try:
+            s = str(val).replace(",", ".").strip()
+            return float(s)
+        except Exception:
+            return default
+
+    @staticmethod
+    def _parse_ratio(val):
+        """Парсит строки вида '1 из 3' или '2/3' в (current, max)."""
+        s = str(val or "").strip().lower()
+        for sep in (" из ", "/"):
+            if sep in s:
+                parts = s.split(sep, 1)
+                try:
+                    return int(float(parts[0].strip())), int(float(parts[1].strip()))
+                except Exception:
+                    return 0, 0
+        try:
+            return int(float(s)), 0
+        except Exception:
+            return 0, 0
+
+    def get_all_admins_sorted(self):
+        """Возвращает список всех администраторов, отсортированных по уровню и баллам."""
+        items = list(self.admins_by_nick.values())
+        items.sort(
+            key=lambda a: (
+                -self._parse_float(a.get("lvl"), 0),
+                -self._parse_float(a.get("points"), 0),
+                a.get("nick", "").lower(),
+            )
+        )
+        return items
+
+    def get_summary_stats(self):
+        """Сводная аналитика по составу администрации для Mini App."""
+        all_admins = self.get_all_admins_sorted()
+        seniors = 0
+        with_reprimands = 0
+        at_risk = []
+        inactive_count = 0
+
+        for a in all_admins:
+            lvl_num = self._parse_float(a.get("lvl"), 0)
+            role_low = str(a.get("role", "")).lower()
+            if lvl_num >= 4 or any(w in role_low for w in ("главный", "заместитель", "куратор")):
+                seniors += 1
+
+            o_cur, _ = self._parse_ratio(a.get("oral_rep"))
+            w_cur, w_max = self._parse_ratio(a.get("warn_rep"))
+            s_cur, s_max = self._parse_ratio(a.get("strict_rep"))
+
+            if o_cur > 0 or w_cur > 0 or s_cur > 0:
+                with_reprimands += 1
+            if s_cur >= 2 or (s_max > 0 and s_cur >= s_max) or (w_max > 0 and w_cur >= w_max):
+                at_risk.append({
+                    "nick": a.get("nick", "Неизвестно"),
+                    "lvl": a.get("lvl", "-"),
+                    "role": a.get("role", "-"),
+                    "strict_rep": a.get("strict_rep", "0/3"),
+                    "warn_rep": a.get("warn_rep", "0/2"),
+                    "oral_rep": a.get("oral_rep", "0/2"),
+                })
+
+            inact = str(a.get("inactive", "-")).strip()
+            if inact not in ("", "-", "0", "Нет", "нет"):
+                inactive_count += 1
+
+        top_points = sorted(
+            all_admins,
+            key=lambda a: -self._parse_float(a.get("points"), -1),
+        )[:5]
+
+        return {
+            "total": len(all_admins),
+            "seniors": seniors,
+            "with_reprimands": with_reprimands,
+            "inactive_count": inactive_count,
+            "at_risk": at_risk,
+            "top_points": [
+                {
+                    "nick": a.get("nick", "Неизвестно"),
+                    "lvl": a.get("lvl", "-"),
+                    "role": a.get("role", "-"),
+                    "points": a.get("points", "0"),
+                    "points_num": self._parse_float(a.get("points"), 0),
+                    "tokens": a.get("tokens", "0"),
+                }
+                for a in top_points
+            ],
+            "last_update_str": self.last_update_str,
+        }
 
     def search_by_nick(self, query):
         clean_q = query.strip().lower()

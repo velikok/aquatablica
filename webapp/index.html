@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AQUA — Панель Администрации</title>
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --surface: #12161d;
+      --surface-2: #181e28;
+      --surface-hover: #1e2633;
+      --border: #222936;
+      --border-strong: #2f394b;
+      --text: #f2f4f8;
+      --text-2: #98a4b8;
+      --text-3: #616d82;
+      --aqua: #14c8b4;
+      --aqua-dim: rgba(20, 200, 180, 0.12);
+      --amber: #e5a024;
+      --amber-dim: rgba(229, 160, 36, 0.13);
+      --red: #e5484d;
+      --red-dim: rgba(229, 72, 77, 0.14);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", Consolas, monospace;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 16px calc(88px + var(--safe-bottom));
+      min-height: 100vh;
+    }
+
+    /* --- TOP HEADER --- */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--aqua);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .brand-text { min-width: 0; }
+    .brand-text h1 {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+    }
+    .brand-text span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .desktop-nav {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .sync-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .sync-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+    .sync-btn:active { transform: scale(0.98); }
+    .sync-btn.spinning svg { animation: spin 0.8s linear infinite; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* --- CARDS & SECTIONS --- */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-3);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    /* --- PROFILE HERO --- */
+    .profile-hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .profile-nick {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      word-break: break-word;
+    }
+    .profile-role {
+      font-size: 13px;
+      color: var(--text-2);
+      margin-top: 3px;
+    }
+    .lvl-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--aqua);
+      background: var(--aqua-dim);
+      border: 1px solid rgba(20, 200, 180, 0.28);
+      padding: 5px 10px;
+      border-radius: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .perm-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+    .perm-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--aqua);
+    }
+
+    /* --- KPI STRIP --- */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .kpi-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 10px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-3);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      line-height: 1.1;
+    }
+    .kpi-value.accent { color: var(--aqua); }
+
+    /* --- DISCIPLINE SEGMENTS --- */
+    .rep-list { display: flex; flex-direction: column; gap: 12px; }
+    .rep-row { display: flex; flex-direction: column; gap: 6px; }
+    .rep-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .rep-name { color: var(--text-2); font-weight: 600; }
+    .rep-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .rep-count.ok { color: var(--text-2); }
+    .rep-count.warn { color: var(--amber); }
+    .rep-count.danger { color: var(--red); }
+
+    .seg-bar {
+      display: grid;
+      gap: 5px;
+      height: 7px;
+    }
+    .seg-slot {
+      border-radius: 3px;
+      background: #1d2430;
+      transition: background 0.2s;
+    }
+    .seg-slot.filled-warn { background: var(--amber); }
+    .seg-slot.filled-danger { background: var(--red); }
+
+    /* --- KEY-VALUE META LIST --- */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .meta-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .meta-k { font-size: 11px; color: var(--text-3); font-weight: 600; }
+    .meta-v {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 3px;
+    }
+
+    /* --- SEARCH & FILTERS (STAFF VIEW) --- */
+    .search-box {
+      position: relative;
+      margin-bottom: 10px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-3);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 42px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 14px 0 38px;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .search-input:focus { border-color: var(--aqua); }
+    .search-input::placeholder { color: var(--text-3); }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .filter-row::-webkit-scrollbar { display: none; }
+
+    .chip {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: 0.14s;
+    }
+    .chip.active {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    /* --- ROSTER LIST --- */
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .roster-row {
+      display: grid;
+      grid-template-columns: 44px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      width: 100%;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .roster-row:hover { background: var(--surface-2); border-color: var(--border-strong); }
+    .roster-row:active { transform: scale(0.992); }
+
+    .lvl-sq {
+      width: 44px;
+      height: 38px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-2);
+    }
+    .lvl-sq.senior {
+      color: var(--aqua);
+      border-color: rgba(20, 200, 180, 0.3);
+      background: var(--aqua-dim);
+    }
+
+    .row-main { min-width: 0; }
+    .row-nick {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .row-role {
+      font-size: 12px;
+      color: var(--text-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-dot.warn { background: var(--amber); }
+    .status-dot.danger { background: var(--red); }
+
+    .row-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .row-pts {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .row-pts-sub {
+      font-size: 10px;
+      color: var(--text-3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* --- SUMMARY / ANALYTICS --- */
+    .stat-tiles {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .stat-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .stat-tile-num {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+    .stat-tile-num.danger { color: var(--red); }
+    .stat-tile-num.amber { color: var(--amber); }
+    .stat-tile-num.aqua { color: var(--aqua); }
+
+    .rank-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .rank-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .rank-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .rank-bar-bg {
+      height: 5px;
+      border-radius: 3px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .rank-bar-fill {
+      height: 100%;
+      background: var(--aqua);
+      border-radius: 3px;
+    }
+
+    .risk-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--red-dim);
+      border: 1px solid rgba(229, 72, 77, 0.28);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .risk-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--red);
+      white-space: nowrap;
+    }
+
+    /* --- MOBILE BOTTOM NAV --- */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(11, 13, 17, 0.94);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 8px 16px calc(10px + var(--safe-bottom));
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      z-index: 50;
+    }
+    .nav-btn {
+      flex: 1;
+      max-width: 150px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-3);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: 0.14s;
+    }
+    .nav-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .nav-btn.active svg { color: var(--aqua); }
+
+    /* --- DETAIL DRAWER / SHEET --- */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 6, 10, 0.72);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      width: 100%;
+      max-width: 600px;
+      max-height: 86vh;
+      overflow-y: auto;
+      padding: 14px 16px calc(22px + var(--safe-bottom));
+      animation: slideUp 0.18s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      margin: 0 auto 14px;
+    }
+    .sheet-close-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    /* --- EMPTY / ERROR / SKELETON --- */
+    .state-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+    }
+    .state-box h2 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .state-box p { font-size: 13px; color: var(--text-2); max-width: 360px; margin: 0 auto; }
+
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      border-radius: 10px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.2s;
+      z-index: 200;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .hidden { display: none !important; }
+
+    /* --- RESPONSIVE BREAKPOINTS (TABLET & DESKTOP) --- */
+    @media (min-width: 768px) {
+      .app-shell { padding: 24px 28px 40px; }
+      .bottom-nav { display: none; }
+      .desktop-nav { display: inline-flex; }
+      .desktop-nav .nav-btn {
+        height: 30px;
+        padding: 0 14px;
+        flex: none;
+        font-size: 12px;
+      }
+      .profile-layout {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 14px;
+        align-items: start;
+      }
+      .stat-tiles { grid-template-columns: repeat(4, 1fr); }
+      .summary-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        align-items: start;
+      }
+      .roster-list {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .sheet-backdrop { align-items: center; padding: 20px; }
+      .sheet {
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
+        padding: 20px;
+      }
+      .sheet-handle { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-mark">AQ</div>
+        <div class="brand-text">
+          <h1>AQUA STAFF</h1>
+          <span id="lastUpdateLabel">Синхронизация...</span>
+        </div>
+      </div>
+
+      <nav id="desktopNav" class="desktop-nav hidden" aria-label="Навигация">
+        <button class="nav-btn active" data-tab="profile">Профиль</button>
+        <button class="nav-btn" data-tab="staff">Состав</button>
+        <button class="nav-btn" data-tab="summary">Сводка</button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="syncBtn" class="sync-btn" title="Обновить из Google Таблицы">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
+          </svg>
+          <span>Обновить</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- LOADING SKELETON -->
+    <section id="viewLoading" class="stack">
+      <div class="skeleton" style="height:140px;"></div>
+      <div class="skeleton" style="height:180px;"></div>
+    </section>
+
+    <!-- ERROR / ACCESS DENIED -->
+    <section id="viewError" class="hidden">
+      <div class="state-box">
+        <h2 id="errorTitle">Доступ ограничен</h2>
+        <p id="errorDesc">Откройте приложение через кнопку в боте @aqua18admin_bot.</p>
+      </div>
+    </section>
+
+    <!-- TAB 1: PROFILE -->
+    <section id="viewProfile" class="hidden"></section>
+
+    <!-- TAB 2: STAFF ROSTER (SENIOR ONLY) -->
+    <section id="viewStaff" class="hidden">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input id="searchInput" class="search-input" type="search" placeholder="Поиск: ник, должность, @tg" />
+      </div>
+
+      <div class="filter-row" id="filterRow" style="flex-wrap: wrap;">
+        <button class="chip active" data-filter="all">Все</button>
+        <button class="chip" data-filter="senior">4+ LVL</button>
+        <button class="chip" data-filter="risk">С выговорами</button>
+        <button class="chip" data-filter="top">По баллам</button>
+      </div>
+
+      <div id="rosterCount" class="section-label"></div>
+      <div id="rosterList" class="roster-list"></div>
+    </section>
+
+    <!-- TAB 3: SUMMARY / ANALYTICS (SENIOR ONLY) -->
+    <section id="viewSummary" class="hidden stack"></section>
+  </div>
+
+  <!-- MOBILE BOTTOM NAVIGATION -->
+  <nav id="bottomNav" class="bottom-nav hidden" aria-label="Нижнее меню">
+    <button class="nav-btn active" data-tab="profile">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+      </svg>
+      <span>Профиль</span>
+    </button>
+    <button class="nav-btn" data-tab="staff">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+      <span>Состав</span>
+    </button>
+    <button class="nav-btn" data-tab="summary">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+      </svg>
+      <span>Сводка</span>
+    </button>
+  </nav>
+
+  <!-- ADMIN DETAIL DRAWER -->
+  <div id="detailSheet" class="sheet-backdrop">
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="sheet-handle"></div>
+      <div class="sheet-close-row">
+        <span class="section-label" style="margin:0;">Досье администратора</span>
+        <button id="closeSheetBtn" class="close-btn" aria-label="Закрыть">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="sheetContent"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        try {
+          tg.setHeaderColor('#0b0d11');
+          tg.setBackgroundColor('#0b0d11');
+        } catch (_) {}
+      }
+
+      const state = {
+        profile: null,
+        isSenior: false,
+        admins: [],
+        summary: null,
+        activeTab: 'profile',
+        filter: 'all',
+        search: '',
+      };
+
+      const esc = (s) => String(s ?? '-').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+
+      function haptic(type = 'light') {
+        try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(type); } catch (_) {}
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      function parseRatio(raw, fallbackMax) {
+        const s = String(raw || '').trim().toLowerCase();
+        for (const sep of [' из ', '/']) {
+          if (s.includes(sep)) {
+            const [a, b] = s.split(sep);
+            return [parseInt(a, 10) || 0, parseInt(b, 10) || fallbackMax];
+          }
+        }
+        return [parseInt(s, 10) || 0, fallbackMax];
+      }
+
+      function parseNum(v) {
+        const n = parseFloat(String(v || '0').replace(',', '.'));
+        return Number.isFinite(n) ? n : 0;
+      }
+
+      function apiUrl(path) {
+        const qs = new URLSearchParams(window.location.search);
+        const preview = qs.get('preview');
+        return preview ? `${path}?preview=${encodeURIComponent(preview)}` : path;
+      }
+
+      async function apiFetch(path, method = 'GET') {
+        const headers = {};
+        if (tg && tg.initData) headers['X-Telegram-Init-Data'] = tg.initData;
+        const resp = await fetch(apiUrl(path), { method, headers });
+        const data = await resp.json().catch(() => ({ ok: false, error: `HTTP ${resp.status}` }));
+        if (!resp.ok || !data.ok) throw new Error(data.error || `Ошибка ${resp.status}`);
+        return data;
+      }
+
+      function renderDisciplineHTML(adm) {
+        const rows = [
+          { label: 'Устные предупреждения', raw: adm.oral_rep, defMax: 2, severe: false },
+          { label: 'Предупреждения',        raw: adm.warn_rep, defMax: 2, severe: false },
+          { label: 'Строгие выговоры',      raw: adm.strict_rep, defMax: 3, severe: true },
+        ];
+        return rows.map(r => {
+          const [cur, max] = parseRatio(r.raw, r.defMax);
+          const slots = Math.max(max, cur, 1);
+          const isDanger = cur >= max || (r.severe && cur >= 2);
+          const isWarn = cur > 0 && !isDanger;
+          const countCls = isDanger ? 'danger' : (isWarn ? 'warn' : 'ok');
+          const fillCls = isDanger ? 'filled-danger' : 'filled-warn';
+
+          let segs = '';
+          for (let i = 0; i < slots; i++) {
+            segs += `<div class="seg-slot ${i < cur ? fillCls : ''}"></div>`;
+          }
+          return `
+            <div class="rep-row">
+              <div class="rep-head">
+                <span class="rep-name">${r.label}</span>
+                <span class="rep-count ${countCls}">${cur} / ${max}</span>
+              </div>
+              <div class="seg-bar" style="grid-template-columns:repeat(${slots}, 1fr);">${segs}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function buildDossierHTML(adm, isOwn = false) {
+        const daysStr = adm.days_on_post !== null && adm.days_on_post !== undefined
+          ? `${adm.days_on_post} дн.`
+          : '—';
+        const permBadge = adm.is_permanent_fallback
+          ? `<div class="perm-banner"><span class="perm-dot"></span>Перманентный доступ владельца</div>`
+          : '';
+        const tgLine = adm.tg_username && adm.tg_username !== '-'
+          ? `@${esc(adm.tg_username)}`
+          : (adm.tg_id ? `ID ${esc(adm.tg_id)}` : '—');
+
+        return `
+          <div class="${isOwn ? 'profile-layout' : 'stack'}">
+            <div class="stack">
+              <div class="card">
+                <div class="profile-hero">
+                  <div>
+                    <div class="profile-nick">${esc(adm.nick)}</div>
+                    <div class="profile-role">${esc(adm.role)}</div>
+                    ${permBadge}
+                  </div>
+                  <div class="lvl-badge">${esc(adm.lvl)} LVL</div>
+                </div>
+                <div class="kpi-grid">
+                  <div class="kpi-cell">
+                    <div class="kpi-label">Баллы</div>
+                    <div class="kpi-value accent">${esc(adm.points)}</div>
+                  </div>
+                  <div class="kpi-cell">
+                    <div class="kpi-label">Токены</div>
+                    <div class="kpi-value">${esc(adm.tokens)}</div>
+                  </div>
+                  <div class="kpi-cell">
+                    <div class="kpi-label">Дней нормы</div>
+                    <div class="kpi-value">${esc(adm.norm_days)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="section-label"><span>Дисциплина</span><span>Лимиты</span></div>
+                <div class="rep-list">${renderDisciplineHTML(adm)}</div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="section-label"><span>Служебные данные</span></div>
+                <div class="meta-grid">
+                  <div class="meta-item">
+                    <div class="meta-k">Дата назначения</div>
+                    <div class="meta-v">${esc(adm.appointed)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">На посту</div>
+                    <div class="meta-v">${esc(daysStr)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Повышение</div>
+                    <div class="meta-v">${esc(adm.last_prom)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Telegram</div>
+                    <div class="meta-v">${tgLine}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Неактивы</div>
+                    <div class="meta-v">${esc(adm.inactive)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Нет нормы</div>
+                    <div class="meta-v">${esc(adm.no_norm)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Иммунитет (Пред)</div>
+                    <div class="meta-v">${esc(adm.immune_warn)}</div>
+                  </div>
+                  <div class="meta-item">
+                    <div class="meta-k">Иммунитет (Выг.)</div>
+                    <div class="meta-v">${esc(adm.immune_rep)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderProfile() {
+        document.getElementById('viewProfile').innerHTML = buildDossierHTML(state.profile, true);
+      }
+
+      function getFilteredAdmins() {
+        const q = state.search.trim().toLowerCase();
+        let list = state.admins.filter(a => {
+          if (q) {
+            const hay = `${a.nick} ${a.role} ${a.tg_username || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (state.filter === 'senior') {
+            return parseNum(a.lvl) >= 4 || /главный|заместитель|куратор/i.test(a.role || '');
+          }
+          if (state.filter === 'risk') {
+            const [o] = parseRatio(a.oral_rep, 2);
+            const [w] = parseRatio(a.warn_rep, 2);
+            const [s] = parseRatio(a.strict_rep, 3);
+            return o > 0 || w > 0 || s > 0;
+          }
+          return true;
+        });
+
+        if (state.filter === 'top') {
+          list = [...list].sort((a, b) => parseNum(b.points) - parseNum(a.points));
+        }
+        return list;
+      }
+
+      function renderStaff() {
+        const list = getFilteredAdmins();
+        document.getElementById('rosterCount').innerHTML = `<span>Найдено: ${list.length}</span><span>Баллы</span>`;
+        const box = document.getElementById('rosterList');
+
+        if (!list.length) {
+          box.innerHTML = `<div class="state-box" style="grid-column:1/-1;"><h2>Никого не найдено</h2><p>Попробуйте изменить запрос или фильтр.</p></div>`;
+          return;
+        }
+
+        box.innerHTML = list.map(a => {
+          const isSen = parseNum(a.lvl) >= 4;
+          const [sCur, sMax] = parseRatio(a.strict_rep, 3);
+          const [wCur, wMax] = parseRatio(a.warn_rep, 2);
+          let dot = '';
+          if (sCur >= 2 || sCur >= sMax || wCur >= wMax) dot = '<span class="status-dot danger" title="Критично"></span>';
+          else if (sCur > 0 || wCur > 0) dot = '<span class="status-dot warn" title="Есть наказания"></span>';
+
+          return `
+            <button class="roster-row" data-nick="${esc(a.nick)}">
+              <div class="lvl-sq ${isSen ? 'senior' : ''}">${esc(a.lvl)}</div>
+              <div class="row-main">
+                <div class="row-nick">${esc(a.nick)} ${dot}</div>
+                <div class="row-role">${esc(a.role)}</div>
+              </div>
+              <div class="row-right">
+                <div class="row-pts">${esc(a.points)}</div>
+                <div class="row-pts-sub">баллов</div>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        box.querySelectorAll('.roster-row').forEach(btn => {
+          btn.onclick = () => {
+            const nick = btn.dataset.nick;
+            const target = state.admins.find(x => x.nick === nick);
+            if (target) openSheet(target);
+          };
+        });
+      }
+
+      function renderSummary() {
+        const sum = state.summary;
+        if (!sum) return;
+        const maxPts = Math.max(1, ...sum.top_points.map(x => x.points_num || 0));
+
+        const topHtml = sum.top_points.map((x, idx) => {
+          const pct = Math.max(6, Math.round(((x.points_num || 0) / maxPts) * 100));
+          return `
+            <div class="rank-row" data-nick="${esc(x.nick)}">
+              <div class="rank-top">
+                <span><b style="color:var(--text-3);font-family:var(--font-mono);margin-right:6px;">#${idx + 1}</b><b>${esc(x.nick)}</b></span>
+                <span style="font-family:var(--font-mono);font-weight:700;color:var(--aqua);">${esc(x.points)}</span>
+              </div>
+              <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${pct}%;"></div></div>
+            </div>
+          `;
+        }).join('') || '<div style="color:var(--text-3);">Нет данных</div>';
+
+        const riskHtml = sum.at_risk.length
+          ? sum.at_risk.map(r => `
+              <div class="risk-row" data-nick="${esc(r.nick)}">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">${esc(r.nick)}</div>
+                  <div style="font-size:11px;color:var(--text-2);">${esc(r.role)}</div>
+                </div>
+                <div class="risk-badge">Выг: ${esc(r.strict_rep)}</div>
+              </div>
+            `).join('')
+          : '<div style="color:var(--text-3);font-size:13px;">Критичных нарушений (2/3+ строгих) нет.</div>';
+
+        const view = document.getElementById('viewSummary');
+        view.innerHTML = `
+          <div class="stat-tiles">
+            <div class="stat-tile">
+              <div class="kpi-label">Всего в составе</div>
+              <div class="stat-tile-num">${sum.total}</div>
+            </div>
+            <div class="stat-tile">
+              <div class="kpi-label">Руководство (4+)</div>
+              <div class="stat-tile-num aqua">${sum.seniors}</div>
+            </div>
+            <div class="stat-tile">
+              <div class="kpi-label">С выговорами</div>
+              <div class="stat-tile-num amber">${sum.with_reprimands}</div>
+            </div>
+            <div class="stat-tile">
+              <div class="kpi-label">В зоне риска</div>
+              <div class="stat-tile-num danger">${sum.at_risk.length}</div>
+            </div>
+          </div>
+
+          <div class="summary-grid">
+            <div class="card">
+              <div class="section-label"><span>Топ-5 по баллам</span><span>Лидеры</span></div>
+              ${topHtml}
+            </div>
+            <div class="card">
+              <div class="section-label"><span>Требуют внимания</span><span>${sum.at_risk.length}</span></div>
+              <div class="stack" style="gap:8px;">${riskHtml}</div>
+            </div>
+          </div>
+        `;
+
+        view.querySelectorAll('[data-nick]').forEach(el => {
+          el.onclick = () => {
+            const target = state.admins.find(x => x.nick === el.dataset.nick);
+            if (target) openSheet(target);
+          };
+        });
+      }
+
+      function openSheet(adm) {
+        haptic('light');
+        document.getElementById('sheetContent').innerHTML = buildDossierHTML(adm, false);
+        document.getElementById('detailSheet').classList.add('open');
+      }
+
+      function closeSheet() {
+        document.getElementById('detailSheet').classList.remove('open');
+      }
+
+      function switchTab(tab) {
+        if ((tab === 'staff' || tab === 'summary') && !state.isSenior) return;
+        haptic('light');
+        state.activeTab = tab;
+        document.getElementById('viewProfile').classList.toggle('hidden', tab !== 'profile');
+        document.getElementById('viewStaff').classList.toggle('hidden', tab !== 'staff');
+        document.getElementById('viewSummary').classList.toggle('hidden', tab !== 'summary');
+
+        document.querySelectorAll('.nav-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.tab === tab);
+        });
+      }
+
+      async function loadAllData() {
+        try {
+          const me = await apiFetch('/api/me');
+          state.profile = me.profile;
+          state.isSenior = Boolean(me.is_senior);
+          document.getElementById('lastUpdateLabel').textContent = `Обновлено: ${me.last_update_str}`;
+
+          if (state.isSenior) {
+            const staffData = await apiFetch('/api/staff');
+            state.admins = staffData.admins || [];
+            state.summary = staffData.summary || null;
+            document.getElementById('bottomNav').classList.remove('hidden');
+            document.getElementById('desktopNav').classList.remove('hidden');
+            renderStaff();
+            renderSummary();
+          }
+
+          renderProfile();
+          document.getElementById('viewLoading').classList.add('hidden');
+          document.getElementById('viewError').classList.add('hidden');
+          switchTab(state.activeTab);
+        } catch (e) {
+          document.getElementById('viewLoading').classList.add('hidden');
+          document.getElementById('viewProfile').classList.add('hidden');
+          document.getElementById('viewStaff').classList.add('hidden');
+          document.getElementById('viewSummary').classList.add('hidden');
+          document.getElementById('viewError').classList.remove('hidden');
+          document.getElementById('errorDesc').textContent = e.message;
+        }
+      }
+
+      // Events
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.onclick = () => switchTab(b.dataset.tab);
+      });
+
+      document.getElementById('searchInput').oninput = (e) => {
+        state.search = e.target.value;
+        renderStaff();
+      };
+
+      document.getElementById('filterRow').querySelectorAll('.chip').forEach(c => {
+        c.onclick = () => {
+          haptic('light');
+          state.filter = c.dataset.filter;
+          document.getElementById('filterRow').querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+          c.classList.add('active');
+          renderStaff();
+        };
+      });
+
+      document.getElementById('syncBtn').onclick = async () => {
+        const btn = document.getElementById('syncBtn');
+        btn.classList.add('spinning');
+        btn.disabled = true;
+        try {
+          const res = await apiFetch('/api/refresh', 'POST');
+          showToast(res.throttled ? 'Данные уже свежие' : 'Таблица синхронизирована');
+          await loadAllData();
+        } catch (e) {
+          showToast(`Ошибка: ${e.message}`);
+        } finally {
+          btn.classList.remove('spinning');
+          btn.disabled = false;
+        }
+      };
+
+      document.getElementById('closeSheetBtn').onclick = closeSheet;
+      document.getElementById('detailSheet').onclick = (e) => {
+        if (e.target.id === 'detailSheet') closeSheet();
+      };
+
+      loadAllData();
+    })();
+  </script>
+</body>
+</html>

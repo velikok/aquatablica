@@ -1,10 +1,10 @@
 {
   "bot_token": "YOUR_BOT_TOKEN_HERE",
-  "admin_ids": [
-    1399524277,
-    5594041416
-  ],
-  "google_proxy_url": "YOUR_GOOGLE_PROXY_URL",
+  "admin_ids": [1399524277, 5594041416],
+  "permanent_access_ids": [1399524277],
+  "google_proxy_url": "https://script.google.com/macros/s/AKfycbwQAb97BfCcTSJHCwWA14-Vx94-6NiohaPUSkI5NCNtzEk4uPrm-r2QX_zV6-FWbDMd9g/exec",
   "admin_spreadsheet_id": "1gce8NCNe6pw7Gti3QAr-C1EeQn4kiVwv6xRaj09mziM",
-  "cache_ttl_minutes": 5
+  "cache_ttl_minutes": 5,
+  "webapp_url": "",
+  "webapp_port": 8080
 }

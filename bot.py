@@ -8,12 +8,13 @@ import telebot
 from telebot import types
 
 from data_manager import staff_mgr, load_config, db_set_link, db_get_linked_nick
+from webapp_server import start_webapp_server_in_thread
 
 # Logging configuration
 logging.basicConfig(
     format="%(asctime)s (%(filename)s:%(lineno)d %(threadName)s) %(levelname)s - %(name)s: \"%(message)s\"",
     datefmt="%Y-%m-%d %H:%M:%S",
-    level=logging.INFO
+    level=logging.INFO,
 )
 logger = logging.getLogger("AQUA_STAFF_BOT")
 
@@ -23,18 +24,24 @@ if not BOT_TOKEN:
     logger.error("Критическая ошибка: bot_token не указан в config.json или .env!")
     sys.exit(1)
 
-ADMIN_IDS = set(cfg.get("admin_ids", [1399524277, 5594041416]))
+PERMANENT_IDS = set(cfg.get("permanent_access_ids", [1399524277]))
+ADMIN_IDS = set(cfg.get("admin_ids", [1399524277, 5594041416])) | PERMANENT_IDS
 CACHE_TTL = cfg.get("cache_ttl_minutes", 5) * 60
+WEBAPP_URL = (cfg.get("webapp_url") or "").strip()
+WEBAPP_PORT = int(cfg.get("webapp_port", 8080))
 
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 
 # User state storage for FSM (in-memory)
-user_states = {} # user_id -> str state
+user_states = {}  # user_id -> str state
+
 
 def is_senior_admin(user_id, adm_info=None):
-    if user_id in ADMIN_IDS:
+    if user_id in ADMIN_IDS or user_id in PERMANENT_IDS:
         return True
     if adm_info:
+        if adm_info.get("is_permanent_fallback"):
+            return True
         role = adm_info.get("role", "").lower()
         if any(w in role for w in ["главный", "заместитель главного", "куратор"]):
             return True
@@ -46,63 +53,72 @@ def is_senior_admin(user_id, adm_info=None):
             pass
     return False
 
+
 def _safe_send_message(chat_id, text, reply_markup=None, disable_preview=True):
     try:
         return bot.send_message(
-            chat_id, 
-            text, 
-            parse_mode="HTML", 
-            reply_markup=reply_markup, 
-            disable_web_page_preview=disable_preview
+            chat_id,
+            text,
+            parse_mode="HTML",
+            reply_markup=reply_markup,
+            disable_web_page_preview=disable_preview,
         )
     except Exception as e:
-        err_str = str(e)
-        logger.warning(f"Ошибка отправки HTML сообщения ({chat_id}): {err_str}. Пробуем без HTML...")
+        logger.warning(f"Ошибка отправки HTML сообщения ({chat_id}): {e}. Пробуем без HTML...")
         try:
             import re
-            clean_text = re.sub(r'<[^>]+>', '', text)
+            clean_text = re.sub(r"<[^>]+>", "", text)
             return bot.send_message(
-                chat_id, 
-                clean_text, 
-                parse_mode=None, 
-                reply_markup=reply_markup, 
-                disable_web_page_preview=disable_preview
+                chat_id,
+                clean_text,
+                parse_mode=None,
+                reply_markup=reply_markup,
+                disable_web_page_preview=disable_preview,
             )
         except Exception as e2:
             logger.error(f"Не удалось отправить сообщение ({chat_id}): {e2}")
             return None
 
+
 def _safe_edit_message(chat_id, message_id, text, reply_markup=None):
     try:
         return bot.edit_message_text(
-            text, 
-            chat_id=chat_id, 
-            message_id=message_id, 
-            parse_mode="HTML", 
-            reply_markup=reply_markup, 
-            disable_web_page_preview=True
+            text,
+            chat_id=chat_id,
+            message_id=message_id,
+            parse_mode="HTML",
+            reply_markup=reply_markup,
+            disable_web_page_preview=True,
         )
     except Exception as e:
         logger.warning(f"Ошибка редактирования HTML сообщения: {e}. Пробуем без HTML...")
         try:
             import re
-            clean_text = re.sub(r'<[^>]+>', '', text)
+            clean_text = re.sub(r"<[^>]+>", "", text)
             return bot.edit_message_text(
-                clean_text, 
-                chat_id=chat_id, 
-                message_id=message_id, 
-                parse_mode=None, 
-                reply_markup=reply_markup, 
-                disable_web_page_preview=True
+                clean_text,
+                chat_id=chat_id,
+                message_id=message_id,
+                parse_mode=None,
+                reply_markup=reply_markup,
+                disable_web_page_preview=True,
             )
         except Exception as e2:
             logger.error(f"Не удалось отредактировать сообщение: {e2}")
             return None
 
+
 def get_main_keyboard(user_id, adm_info=None):
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
+
+    if WEBAPP_URL:
+        btn_app = types.KeyboardButton(
+            "📱 Открыть приложение",
+            web_app=types.WebAppInfo(url=WEBAPP_URL),
+        )
+        markup.row(btn_app)
+
     btn_my = types.KeyboardButton("📊 Моя статистика")
-    
     if is_senior_admin(user_id, adm_info):
         markup.row(btn_my)
         btn_find = types.KeyboardButton("🔍 Найти админа")
@@ -110,14 +126,22 @@ def get_main_keyboard(user_id, adm_info=None):
         markup.row(btn_find, btn_refresh)
     else:
         markup.row(btn_my)
-        
+
     return markup
+
 
 def get_card_inline_keyboard():
     markup = types.InlineKeyboardMarkup()
-    btn_reload = types.InlineKeyboardButton("🔄 Обновить карточку", callback_data="refresh_my_card")
-    markup.add(btn_reload)
+    if WEBAPP_URL:
+        markup.add(
+            types.InlineKeyboardButton(
+                "📱 Открыть в Mini App",
+                web_app=types.WebAppInfo(url=WEBAPP_URL),
+            )
+        )
+    markup.add(types.InlineKeyboardButton("🔄 Обновить карточку", callback_data="refresh_my_card"))
     return markup
+
 
 def _deny_access(user_id):
     """Отказ в доступе и удаление клавиатуры, если Telegram ID не найден в таблице."""
@@ -128,26 +152,38 @@ def _deny_access(user_id):
     )
     _safe_send_message(user_id, text, reply_markup=types.ReplyKeyboardRemove())
 
+
 # --- Handlers ---
 
-@bot.message_handler(commands=['start', 'help'])
+@bot.message_handler(commands=["start", "help", "app"])
 def cmd_start(message):
     user_id = message.from_user.id
     username = message.from_user.username
+    first_name = message.from_user.first_name
     user_states.pop(user_id, None)
 
-    adm = staff_mgr.find_admin_for_telegram_user(user_id, username)
+    adm = staff_mgr.resolve_user_profile(user_id, username, first_name)
     if not adm:
         _deny_access(user_id)
         return
 
     kb = get_main_keyboard(user_id, adm)
+    app_hint = (
+        "\n\n📱 Нажми <b>[Открыть приложение]</b>, чтобы открыть интерактивную панель с профилем, составом и аналитикой."
+        if WEBAPP_URL
+        else "\n\nНажми кнопку <b>[📊 Моя статистика]</b> ниже, чтобы просмотреть актуальную информацию."
+    )
+    perm_note = (
+        "\n<i>(Активен перманентный доступ руководства)</i>"
+        if adm.get("is_permanent_fallback")
+        else ""
+    )
     text = (
         f"👋 Привет, <b>{adm['nick']}</b>!\n"
-        f"Твой профиль успешно распознан в таблице администрации.\n\n"
-        f"Нажми кнопку <b>[📊 Моя статистика]</b> ниже, чтобы просмотреть актуальную информацию о себе."
+        f"Доступ к панели администрации AQUA подтверждён.{perm_note}{app_hint}"
     )
     _safe_send_message(user_id, text, reply_markup=kb)
+
 
 @bot.message_handler(func=lambda msg: msg.text in ["📊 Моя статистика", "/my", "/stats", "/stat", "/me"])
 def cmd_my_stats(message):
@@ -155,30 +191,32 @@ def cmd_my_stats(message):
     username = message.from_user.username
     user_states.pop(user_id, None)
 
-    adm = staff_mgr.find_admin_for_telegram_user(user_id, username)
+    adm = staff_mgr.resolve_user_profile(user_id, username, message.from_user.first_name)
     if not adm:
         _deny_access(user_id)
         return
 
     card = staff_mgr.format_card(adm)
     card += f"\n\n🕒 <i>Последнее обновление таблицы: {staff_mgr.last_update_str}</i>"
-    inline_kb = get_card_inline_keyboard()
-    _safe_send_message(user_id, card, reply_markup=inline_kb)
+    _safe_send_message(user_id, card, reply_markup=get_card_inline_keyboard())
 
-@bot.message_handler(func=lambda msg: msg.text == "🔍 Найти админа" or (msg.text and (msg.text.startswith("/find") or msg.text.startswith("/check"))))
+
+@bot.message_handler(
+    func=lambda msg: msg.text == "🔍 Найти админа"
+    or (msg.text and (msg.text.startswith("/find") or msg.text.startswith("/check")))
+)
 def cmd_find_admin(message):
     user_id = message.from_user.id
     username = message.from_user.username
 
-    adm_caller = staff_mgr.find_admin_for_telegram_user(user_id, username)
+    adm_caller = staff_mgr.resolve_user_profile(user_id, username, message.from_user.first_name)
     if not adm_caller:
         _deny_access(user_id)
         return
     if not is_senior_admin(user_id, adm_caller):
         _safe_send_message(user_id, "⛔ Данная функция доступна только руководству администрации.")
         return
-    
-    # Check if arguments provided in command
+
     parts = message.text.split(maxsplit=1)
     if len(parts) > 1 and parts[0] in ["/find", "/check"]:
         target_query = parts[1].strip()
@@ -194,10 +232,11 @@ def cmd_find_admin(message):
     user_states[user_id] = "WAITING_SEARCH"
     _safe_send_message(user_id, "🔎 Введи ник администратора для поиска (например: <code>Ivan_Ivanov</code>):")
 
+
 @bot.message_handler(func=lambda msg: msg.text == "🔄 Обновить данные" or msg.text == "/refresh")
 def cmd_refresh_data(message):
     user_id = message.from_user.id
-    adm = staff_mgr.find_admin_for_telegram_user(user_id, message.from_user.username)
+    adm = staff_mgr.resolve_user_profile(user_id, message.from_user.username, message.from_user.first_name)
     if not adm:
         _deny_access(user_id)
         return
@@ -215,22 +254,22 @@ def cmd_refresh_data(message):
         )
     else:
         text = f"❌ <b>Ошибка обновления:</b> {res}"
-        
+
     if msg:
         _safe_edit_message(user_id, msg.message_id, text)
     else:
         _safe_send_message(user_id, text)
 
+
 @bot.callback_query_handler(func=lambda call: call.data == "refresh_my_card")
 def cb_refresh_my_card(call):
     user_id = call.from_user.id
     username = call.from_user.username
-    
-    # Smart throttle: if last update was more than 30 seconds ago, fetch fresh data
+
     if time.time() - staff_mgr.last_update_ts > 30:
         staff_mgr.fetch_and_parse()
-        
-    adm = staff_mgr.find_admin_for_telegram_user(user_id, username)
+
+    adm = staff_mgr.resolve_user_profile(user_id, username, call.from_user.first_name)
     if not adm:
         bot.answer_callback_query(call.id, "⛔ Доступ запрещён. Ваш Telegram ID отсутствует в таблице.", show_alert=True)
         try:
@@ -238,23 +277,22 @@ def cb_refresh_my_card(call):
         except Exception:
             pass
         return
-        
+
     card = staff_mgr.format_card(adm)
     card += f"\n\n🕒 <i>Последнее обновление таблицы: {staff_mgr.last_update_str}</i>"
-    inline_kb = get_card_inline_keyboard()
-    
     try:
-        _safe_edit_message(call.message.chat.id, call.message.message_id, card, reply_markup=inline_kb)
+        _safe_edit_message(call.message.chat.id, call.message.message_id, card, reply_markup=get_card_inline_keyboard())
         bot.answer_callback_query(call.id, "Данные обновлены!")
     except Exception:
         bot.answer_callback_query(call.id, "Карточка актуальна")
 
-@bot.message_handler(func=lambda msg: True, content_types=['text'])
+
+@bot.message_handler(func=lambda msg: True, content_types=["text"])
 def handle_text(message):
     user_id = message.from_user.id
     username = message.from_user.username
-    
-    adm_caller = staff_mgr.find_admin_for_telegram_user(user_id, username)
+
+    adm_caller = staff_mgr.resolve_user_profile(user_id, username, message.from_user.first_name)
     if not adm_caller:
         _deny_access(user_id)
         return
@@ -275,21 +313,21 @@ def handle_text(message):
             _safe_send_message(user_id, f"❌ Администратор с ником <code>{text}</code> не найден в таблице.")
         return
 
-    # Default fallback for authorized user
     kb = get_main_keyboard(user_id, adm_caller)
     _safe_send_message(user_id, "Выбери действие на клавиатуре ниже 👇", reply_markup=kb)
+
 
 @bot.message_handler(func=lambda msg: True)
 def handle_other_content(message):
     user_id = message.from_user.id
-    adm = staff_mgr.find_admin_for_telegram_user(user_id, message.from_user.username)
+    adm = staff_mgr.resolve_user_profile(user_id, message.from_user.username, message.from_user.first_name)
     if not adm:
         _deny_access(user_id)
         return
     kb = get_main_keyboard(user_id, adm)
     _safe_send_message(user_id, "Используй кнопку ниже 👇", reply_markup=kb)
 
-# Background auto-refresher
+
 def background_sync_worker():
     logger.info("Фоновый поток авто-синхронизации таблицы запущен.")
     while True:
@@ -304,12 +342,12 @@ def background_sync_worker():
             logger.error(f"Исключение в потоке синхронизации: {e}")
             time.sleep(60)
 
+
 def main():
     print("=" * 60)
-    print("🚀 Запуск AQUA STAFF BOT (@aqua18admin_bot)...")
+    print("🚀 Запуск AQUA STAFF BOT + MINI APP (@aqua18admin_bot)...")
     print("=" * 60)
-    
-    # Initial data load
+
     logger.info("Загрузка данных из таблицы при старте...")
     ok, res = staff_mgr.fetch_and_parse()
     if ok:
@@ -317,12 +355,16 @@ def main():
     else:
         logger.error(f"Не удалось загрузить начальные данные: {res}")
 
-    # Start background daemon
+    # Запуск HTTP сервера Mini App в фоне
+    start_webapp_server_in_thread(host="0.0.0.0", port=WEBAPP_PORT)
+
+    # Запуск фоновой синхронизации Google Таблицы
     t = threading.Thread(target=background_sync_worker, daemon=True)
     t.start()
 
     logger.info("Бот готов к приёму сообщений (infinity_polling)...")
     bot.infinity_polling(timeout=20, long_polling_timeout=20)
+
 
 if __name__ == "__main__":
     main()
