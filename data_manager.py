@@ -533,7 +533,7 @@ class StaffDataManager:
             f"⚠️ <b>Наказания:</b>\n"
             f"• Устные предупреждения: <b>{oral}</b>\n"
             f"• Предупреждения: <b>{warn}</b>\n"
-            f"• Строгие выговоры: <b>{strict}</b>\n\n"
+            f"• Выговоры: <b>{strict}</b>\n\n"
             f"🛡 <b>Иммунитеты:</b> Пред — <code>{imm_warn}</code> | Выговор — <code>{imm_rep}</code>"
         )
         return text

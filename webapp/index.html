@@ -693,7 +693,7 @@
       <div class="brand">
         <div class="brand-mark">AQ</div>
         <div class="brand-text">
-          <h1>AQUA STAFF</h1>
+          <h1>AQUA Admin Panel</h1>
           <span id="lastUpdateLabel">Синхронизация...</span>
         </div>
       </div>
@@ -869,7 +869,7 @@
         const rows = [
           { label: 'Устные предупреждения', raw: adm.oral_rep, defMax: 2, severe: false },
           { label: 'Предупреждения',        raw: adm.warn_rep, defMax: 2, severe: false },
-          { label: 'Строгие выговоры',      raw: adm.strict_rep, defMax: 3, severe: true },
+          { label: 'Выговоры',              raw: adm.strict_rep, defMax: 3, severe: true },
         ];
         return rows.map(r => {
           const [cur, max] = parseRatio(r.raw, r.defMax);
@@ -1082,7 +1082,7 @@
                 <div class="risk-badge">Выг: ${esc(r.strict_rep)}</div>
               </div>
             `).join('')
-          : '<div style="color:var(--text-3);font-size:13px;">Критичных нарушений (2/3+ строгих) нет.</div>';
+          : '<div style="color:var(--text-3);font-size:13px;">Критичных нарушений (2/3+ выговоров) нет.</div>';
 
         const view = document.getElementById('viewSummary');
         view.innerHTML = `
